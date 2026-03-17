@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GTM Channel Status Tracker — Flodesk</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F7F5F2;
+    --surface: #FFFFFF;
+    --border: #E4E1DB;
+    --border-strong: #C9C5BC;
+    --text-primary: #1A1916;
+    --text-secondary: #706C65;
+    --text-muted: #A09B93;
+    --accent: #1A1916;
+    --live-bg: #E8F5EC; --live-text: #1A6B34; --live-border: #A8D9B5;
+    --progress-bg: #EAF0FB; --progress-text: #1A46A0; --progress-border: #A8C0EF;
+    --pending-bg: #FDF4E3; --pending-text: #8A5A00; --pending-border: #F0D08A;
+    --planning-bg: #F2EDFB; --planning-text: #5A2EA0; --planning-border: #C9B5EF;
+    --blocked-bg: #FDECEA; --blocked-text: #9B1C1C; --blocked-border: #F5AFA8;
+    --tab-active: #1A1916;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* HEADER */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+  }
+  .logo span { color: var(--text-muted); font-weight: 400; }
+  .header-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .last-updated {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #4CAF76;
+    display: inline-block;
+  }
+
+  /* MAIN LAYOUT */
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 40px 80px; }
+
+  /* PAGE TITLE */
+  .page-title {
+    margin-bottom: 36px;
+  }
+  .page-title h1 {
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+  .page-title p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    font-weight: 300;
+  }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+  .tab {
+    padding: 12px 24px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--text-muted);
+    cursor: pointer;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 0.15s, border-color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .tab:hover { color: var(--text-primary); }
+  .tab.active {
+    color: var(--text-primary);
+    font-weight: 500;
+    border-bottom-color: var(--tab-active);
+  }
+  .tab-badge {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 100px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.04em;
+  }
+  .badge-live-sm { background: var(--live-bg); color: var(--live-text); }
+  .badge-active-sm { background: var(--progress-bg); color: var(--progress-text); }
+
+  /* PROJECT PANELS */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* PROJECT META */
+  .project-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  .meta-pill {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 100px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    font-weight: 400;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .meta-pill.launch { border-color: var(--blocked-border); background: var(--blocked-bg); color: var(--blocked-text); }
+  .meta-pill.live { border-color: var(--live-border); background: var(--live-bg); color: var(--live-text); }
+  .meta-pill.size { border-color: var(--progress-border); background: var(--progress-bg); color: var(--progress-text); }
+
+  /* TABLE */
+  .table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  thead {
+    background: #FAF9F7;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    padding: 12px 20px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+  }
+  td {
+    padding: 20px;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.6;
+    color: var(--text-primary);
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #FAFAF8; }
+
+  /* COLUMN WIDTHS */
+  .col-channel { width: 140px; }
+  .col-status { width: 120px; }
+  .col-current { width: 30%; }
+  .col-next { width: 28%; }
+  .col-blockers { width: 22%; }
+
+  .channel-name {
+    font-weight: 500;
+    font-size: 14px;
+    margin-bottom: 3px;
+    color: var(--text-primary);
+  }
+  .channel-owner {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 300;
+  }
+
+  /* STATUS BADGES */
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .badge-live { background: var(--live-bg); color: var(--live-text); border-color: var(--live-border); }
+  .badge-progress { background: var(--progress-bg); color: var(--progress-text); border-color: var(--progress-border); }
+  .badge-pending { background: var(--pending-bg); color: var(--pending-text); border-color: var(--pending-border); }
+  .badge-planning { background: var(--planning-bg); color: var(--planning-text); border-color: var(--planning-border); }
+
+  /* LISTS IN CELLS */
+  .step-list { list-style: none; padding: 0; }
+  .step-list li {
+    padding: 3px 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    line-height: 1.5;
+  }
+  .step-list li::before {
+    content: '→';
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-top: 2px;
+    flex-shrink: 0;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* BLOCKERS */
+  .blocker {
+    font-size: 13px;
+    color: var(--blocked-text);
+    background: var(--blocked-bg);
+    border: 1px solid var(--blocked-border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    line-height: 1.5;
+  }
+  .no-blocker { color: var(--text-muted); font-size: 13px; }
+
+  /* LINKS */
+  a { color: var(--progress-text); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* FOOTER */
+  footer {
+    text-align: center;
+    margin-top: 60px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 900px) {
+    main { padding: 24px 20px 60px; }
+    header { padding: 0 20px; }
+    table { font-size: 12.5px; }
+    th, td { padding: 14px; }
+    .col-channel { width: 100px; }
+    .col-status { width: 100px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Flodesk <span>/ GTM Tracker</span></div>
+  <div class="header-meta">
+    <div class="last-updated">
+      <span class="dot"></span>
+      Updated March 17, 2026
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="page-title">
+    <h1>GTM channel status</h1>
+    <p>Live project overview across Email, Social, Education, and Partnerships — pulled from #marketing-projects</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab(0)">
+      Flodesk × Canva Email Import
+      <span class="tab-badge badge-active-sm">Active</span>
+    </button>
+    <button class="tab" onclick="switchTab(1)">
+      Sales Tax for Checkout
+      <span class="tab-badge badge-live-sm">Live</span>
+    </button>
+  </div>
+
+  <!-- PANEL 0: CANVA -->
+  <div class="panel active" id="panel-0">
+    <div class="project-meta">
+      <span class="meta-pill launch">🗓 Launch: April 16, 2026</span>
+      <span class="meta-pill size">XL Campaign</span>
+      <span class="meta-pill">Synced to Canva Create</span>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-channel">Channel</th>
+            <th class="col-status">Status</th>
+            <th class="col-current">Current status</th>
+            <th class="col-next">Next steps</th>
+            <th class="col-blockers">Blockers</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="channel-name">Email</div>
+              <div class="channel-owner">Lauren</div>
+            </td>
+            <td><span class="badge badge-progress">In progress</span></td>
+            <td>
+              GTM email brief finalized (<a href="https://docs.google.com/document/d/1Potcv7mWisjvKXdvEw_x1moQAgJy6XpWHdn46Ku61rY/edit">brief</a>). Canva welcome series strategy aligned — Lauren's brief is the source of truth. Figma drafts live for both the GTM send and new welcome series.
+            </td>
+            <td>
+              <ul class="step-list">
+                <li>Lauren to update GTM doc welcome series section</li>
+                <li>Copy handoff to design (2–3 wks pre-launch)</li>
+                <li>Confirm Canva-native user tagging approach</li>
+              </ul>
+            </td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Social</div>
+              <div class="channel-owner">Maddie Levy</div>
+            </td>
+            <td><span class="badge badge-planning">Planning</span></td>
+            <td>
+              Content plan proposed. Storyboarding and design support from Anja available if needed. IG story assets TBD.
+            </td>
+            <td>
+              <ul class="step-list">
+                <li>Maddie to confirm design needs to Justin + Anja</li>
+                <li>Finalize IG story asset approach</li>
+              </ul>
+            </td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Education</div>
+              <div class="channel-owner">Dawn</div>
+            </td>
+            <td><span class="badge badge-pending">Pending review</span></td>
+            <td>
+              Landing page brief submitted to Justin (<a href="https://docs.google.com/document/d/1kltU_0sDywlJBrYepnbDu_IAvcmj74JZsZH82dSSC74/edit">brief</a>). Direction intentionally broad — moved away from email-specific terms. YouTube tutorial cover needed; Anja will handle alongside other assets.
+            </td>
+            <td>
+              <ul class="step-list">
+                <li>Justin to review + approve landing page direction (today)</li>
+                <li>Dawn + Axel to build vibe-coded mockup</li>
+                <li>Move to Figma for copy + design review</li>
+                <li>Anja to produce UI graphics + YT cover</li>
+              </ul>
+            </td>
+            <td><div class="blocker">Blocked on Justin's sign-off before landing page work can begin</div></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Partnerships</div>
+              <div class="channel-owner">Joanna, Vanity</div>
+            </td>
+            <td><span class="badge badge-progress">In progress</span></td>
+            <td>
+              Partner recruitment underway — targeting 7 creators. 3 blog posts + 2 YouTube videos in scope. Budget to be pulled from Joanna's AEO budget (pending confirmation). Anja handling YT thumbnails once partner headshots are locked.
+            </td>
+            <td>
+              <ul class="step-list">
+                <li>Joanna + Maddie to get Natalie approval on landed partners</li>
+                <li>Justin + Joanna to align on blog posts / YT video budget</li>
+                <li>Lock headshots → send to Anja for thumbnails</li>
+              </ul>
+            </td>
+            <td><div class="blocker">Track 2 budget (partner videos) not yet approved — needs Rebecca review</div></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PANEL 1: SALES TAX -->
+  <div class="panel" id="panel-1">
+    <div class="project-meta">
+      <span class="meta-pill live">✓ Launched March 10, 2026</span>
+      <span class="meta-pill size">Medium Campaign</span>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-channel">Channel</th>
+            <th class="col-status">Status</th>
+            <th class="col-current">Current status</th>
+            <th class="col-next">Next steps</th>
+            <th class="col-blockers">Blockers</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="channel-name">Email</div>
+              <div class="channel-owner">Lauren</div>
+            </td>
+            <td><span class="badge badge-live">Live</span></td>
+            <td>
+              4 email variants sent at 12pm ET on Mar 10. A/B test ran designed vs. plain text versions for both user segments (with / without Stripe tax enabled). All sends live.
+            </td>
+            <td><span class="no-blocker">—</span></td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Social</div>
+              <div class="channel-owner">Maddie Levy</div>
+            </td>
+            <td><span class="badge badge-live">Live</span></td>
+            <td>
+              IG story live ~9pm PST on Mar 10 with CTA to flodesk.com/checkout. <a href="https://www.facebook.com/groups/1197052633809064/posts/3169859886528319">FB Insiders post</a> published on launch day.
+            </td>
+            <td><span class="no-blocker">—</span></td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Education</div>
+              <div class="channel-owner">Dawn</div>
+            </td>
+            <td><span class="badge badge-live">Live</span></td>
+            <td>
+              <a href="http://youtube.com/watch?v=270IVXPaGVY">YouTube tutorial</a> published on Mar 10. <a href="https://updates.flodesk.com/announcements/sales-tax-vat-in-checkout">Release notes</a> live same day.
+            </td>
+            <td><span class="no-blocker">—</span></td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="channel-name">Partnerships</div>
+              <div class="channel-owner">Joanna, Vanity</div>
+            </td>
+            <td><span class="badge badge-live">Live</span></td>
+            <td>
+              Partner Slack post sent ~9am PST on Mar 10. Partner video was held — budget was not approved for this GTM cycle.
+            </td>
+            <td><span class="no-blocker">—</span></td>
+            <td><span class="no-blocker">—</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>Flodesk GTM Tracker · Data sourced from #marketing-projects · Refreshed manually via Claude</footer>
+</main>
+
+<script>
+function switchTab(index) {
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', i === index));
+  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === index));
+}
+</script>
+
+</body>
+</html>
